@@ -37,7 +37,7 @@ module CsvQuery
 
     def select(*columns, &block)
       if block_given? && columns.empty?
-        return Table.new(@headers, @rows.select { |row| block.call(row) })
+        return Table.new(@headers, @rows.select { |row| block.call(row.dup) })
       end
 
       cols = columns.flatten.map(&:to_s)
@@ -48,7 +48,7 @@ module CsvQuery
 
     def where(expr = nil, &block)
       if block
-        Table.new(@headers, @rows.select { |r| block.call(r) })
+        Table.new(@headers, @rows.select { |r| block.call(r.dup) })
       elsif expr.nil?
         raise ArgumentError, "missing condition"
       else
@@ -61,7 +61,7 @@ module CsvQuery
 
     def reject(expr = nil, &block)
       if block
-        Table.new(@headers, @rows.reject { |r| block.call(r) })
+        Table.new(@headers, @rows.reject { |r| block.call(r.dup) })
       elsif expr.nil?
         raise ArgumentError, "missing condition"
       else
@@ -76,7 +76,7 @@ module CsvQuery
       end
 
       row = if block_given?
-              @rows.find { |r| block.call(r) }
+              @rows.find { |r| block.call(r.dup) }
             elsif expr.nil?
               raise ArgumentError, "missing condition"
             else
@@ -89,7 +89,7 @@ module CsvQuery
     def sort_by(column = nil, direction = :asc, &block)
       if block
         sorted = @rows.each_with_index.sort do |(ra, ia), (rb, ib)|
-          cmp = (block.call(ra) <=> block.call(rb)) || 0
+          cmp = (block.call(ra.dup) <=> block.call(rb.dup)) || 0
           cmp.zero? ? ia <=> ib : cmp
         end.map(&:first)
         return Table.new(@headers, sorted)
@@ -215,7 +215,7 @@ module CsvQuery
       raise ArgumentError, "missing group key" if key.nil? && !block_given?
       groups = Hash.new { |h, k| h[k] = [] }
       @rows.each do |row|
-        value = block_given? ? block.call(row) : row[key.to_s]
+        value = block_given? ? block.call(row.dup) : row[key.to_s]
         groups[value] << row
       end
       groups.transform_values { |rows| Table.new(@headers, rows) }
@@ -280,20 +280,20 @@ module CsvQuery
       result_rows = []
 
       @rows.each do |left_row|
-        matches = right.rows.select { |right_row| join_keys_equal?(right_row[right_key], left_row[left_key]) }
+        matches = right.rows.each_with_index.select { |right_row, _index| join_keys_equal?(right_row[right_key], left_row[left_key]) }
         if matches.empty?
           result_rows << build_join_row(left_row, nil, right.headers, right_key, right_output, left_key) if join_type == :left || join_type == :full
         else
-          matches.each do |right_row|
+          matches.each do |right_row, right_index|
             result_rows << build_join_row(left_row, right_row, right.headers, right_key, right_output, left_key)
-            matched_right[right_row.object_id] = true
+            matched_right[right_index] = true
           end
         end
       end
 
       if join_type == :right || join_type == :full
-        right.rows.each do |right_row|
-          next if matched_right[right_row.object_id]
+        right.rows.each_with_index do |right_row, right_index|
+          next if matched_right[right_index]
           result_rows << build_join_row(nil, right_row, right.headers, right_key, right_output, left_key)
         end
       end
@@ -318,7 +318,11 @@ module CsvQuery
     end
 
     def concat(other)
-      other_rows = other.is_a?(Table) ? other.rows : Array(other)
+      other_rows = case other
+                  when Table then other.rows
+                  when Hash then [other]
+                  else Array(other)
+                  end
       Table.new(@headers, @rows + other_rows.map { |r| normalize_row(r) })
     end
 
@@ -326,7 +330,7 @@ module CsvQuery
 
     def count(column = nil, &block)
       if block_given?
-        @rows.count { |row| block.call(row) }
+        @rows.count { |row| block.call(row.dup) }
       elsif column.nil?
         @rows.size
       else
@@ -393,11 +397,11 @@ module CsvQuery
     def aggregate_values(column = nil, &block)
       if block_given?
         if column.nil?
-          @rows.map { |row| block.call(row) }
+          @rows.map { |row| block.call(row.dup) }
         else
           col = column.to_s
           raise ArgumentError, "unknown column: #{col}" unless @headers.include?(col)
-          @rows.map { |row| block.call(row[col]) }
+          @rows.map { |row| block.call(row.dup[col]) }
         end
       else
         raise ArgumentError, "missing column" if column.nil?
