@@ -98,7 +98,7 @@ module CsvQuery
       raise ArgumentError, "missing sort key" if column.nil?
       col = column.to_s
       raise ArgumentError, "unknown column: #{col}" unless @headers.include?(col)
-      desc = direction.to_sym == :desc
+      desc = %w[desc descending].include?(direction.to_s.downcase)
       sorted = @rows.each_with_index.sort do |(ra, ia), (rb, ib)|
         cmp = (sort_key(ra[col]) <=> sort_key(rb[col])) || 0
         cmp = -cmp if desc && !cmp.zero?
@@ -224,6 +224,14 @@ module CsvQuery
     def join(other, on: nil, left_on: nil, right_on: nil, type: :inner)
       right = if other.is_a?(Table)
                 other
+              elsif other.is_a?(Hash)
+                inferred = other.keys.map(&:to_s)
+                inferred = @headers.dup if inferred.empty?
+                Table.new(inferred, [other])
+              elsif other.respond_to?(:headers) && other.respond_to?(:rows)
+                inferred = other.headers.map(&:to_s)
+                inferred = @headers.dup if inferred.empty?
+                Table.new(inferred, other.rows)
               elsif other.is_a?(Array)
                 inferred = []
                 other.each do |row|
@@ -321,7 +329,19 @@ module CsvQuery
       other_rows = case other
                   when Table then other.rows
                   when Hash then [other]
-                  else Array(other)
+                  when Array then other.flat_map do |item|
+                    case item
+                    when Table then item.rows
+                    when Hash then [item]
+                    else Array(item)
+                    end
+                  end
+                  else
+                    if other.respond_to?(:headers) && other.respond_to?(:rows)
+                      other.rows
+                    else
+                      Array(other)
+                    end
                   end
       Table.new(@headers, @rows + other_rows.map { |r| normalize_row(r) })
     end
@@ -330,7 +350,13 @@ module CsvQuery
 
     def count(column = nil, &block)
       if block_given?
-        @rows.count { |row| block.call(row.dup) }
+        if column.nil?
+          @rows.count { |row| block.call(row.dup) }
+        else
+          col = column.to_s
+          raise ArgumentError, "unknown column: #{col}" unless @headers.include?(col)
+          @rows.count { |row| block.call(row.dup[col]) }
+        end
       elsif column.nil?
         @rows.size
       else
@@ -445,10 +471,21 @@ module CsvQuery
     end
 
     def normalize_row(r)
-      if r.is_a?(Hash)
-        r.each_with_object({}) { |(k, v), o| o[k.to_s] = v }
+      if r.nil?
+        @headers.each_with_object({}) { |header, row| row[header.to_s] = nil }
+      elsif r.is_a?(Hash)
+        @headers.each_with_object({}) do |header, row|
+          key = header.to_s
+          if r.key?(key)
+            row[key] = r[key]
+          elsif r.key?(key.to_sym)
+            row[key] = r[key.to_sym]
+          else
+            row[key] = nil
+          end
+        end
       else
-        @headers.each_with_index.each_with_object({}) { |(h, i), o| o[h.to_s] = r[i] }
+        @headers.each_with_index.each_with_object({}) { |(header, index), row| row[header.to_s] = r[index] }
       end
     end
 
