@@ -30,6 +30,13 @@ module CsvQuery
       end
     end
 
+    def self.concat(*tables)
+      normalized = tables.flat_map do |table|
+        table.is_a?(Array) ? table : [table]
+      end
+      normalized.reduce(new([], [])) { |result, table| result.concat(table) }
+    end
+
     def select(arg = nil, &block)
       if block_given? && arg.nil?
         return self.class.new(headers, rows.select { |row| block.call(row) })
@@ -148,6 +155,9 @@ module CsvQuery
     end
 
     def slice(offset, length = nil)
+      if offset.nil? && length.nil?
+        return self.class.new(headers, rows.map(&:dup))
+      end
       if offset.is_a?(Range)
         return self.class.new(headers, rows[offset] || [])
       end
@@ -162,6 +172,32 @@ module CsvQuery
     def reverse
       self.class.new(headers, rows.reverse)
     end
+
+    def concat(*others)
+      tables = others.flat_map { |other| concat_targets(other) }
+      combined_headers = (headers + tables.flat_map(&:headers)).each_with_object([]) do |header, acc|
+        acc << header unless acc.include?(header)
+      end
+
+      combined_rows = (rows + tables.flat_map(&:rows)).map do |row|
+        source = row.is_a?(Hash) ? row : {}
+        combined_headers.each_with_object({}) do |header, obj|
+          if source.key?(header)
+            obj[header] = source[header]
+          elsif source.key?(header.to_sym)
+            obj[header] = source[header.to_sym]
+          else
+            obj[header] = nil
+          end
+        end
+      end
+
+      self.class.new(combined_headers, combined_rows)
+    end
+
+    alias + concat
+    alias append concat
+    alias concat_rows concat
 
     def pluck(col)
       name = col.to_s
@@ -285,6 +321,21 @@ module CsvQuery
     alias drop offset
 
     private
+
+    def concat_targets(other)
+      case other
+      when nil
+        [self.class.new(headers, [])]
+      when self.class
+        [other]
+      when Hash
+        [self.class.new(other.keys.map(&:to_s), [other])]
+      when Array
+        other.flat_map { |item| concat_targets(item) }
+      else
+        raise ArgumentError, "concat target must be a Table, Hash, Array, or nil"
+      end
+    end
 
     def normalize_row(row)
       source = row.is_a?(Hash) ? row : {}
