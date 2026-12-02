@@ -1,3 +1,462 @@
+require "csv"
+
 module CsvQuery
-  VERSION = "0.4.2"
+  class Table
+    include Enumerable
+
+    attr_reader :headers, :rows
+
+    def initialize(headers = [], rows = [])
+      @headers = (headers || []).map(&:to_s)
+      @rows = (rows || []).map { |row| normalize_row(row) }
+    end
+
+    def self.from_csv(text)
+      text = text.to_s
+      return new([], []) if text.strip.empty?
+      parsed = CSV.parse(text, headers: true)
+      headers = (parsed.headers || []).map(&:to_s)
+      rows = parsed.map do |record|
+        headers.each_with_object({}) { |header, obj| obj[header] = record[header] }
+      end
+      new(headers, rows)
+    end
+
+    def self.from_file(path)
+      if path.nil? || path == "-"
+        from_csv($stdin.read)
+      else
+        from_csv(File.read(path))
+      end
+    end
+
+    def select(arg = nil, &block)
+      if block_given? && arg.nil?
+        return self.class.new(headers, rows.select { |row| block.call(row) })
+      end
+
+      cols = arg.is_a?(Array) ? arg.map(&:to_s) : [arg.to_s]
+      if cols.size == 1 && cols.first.include?(",") && !headers.include?(cols.first)
+        cols = cols.first.split(",").map(&:strip)
+      end
+      unknown = cols - headers
+      raise ArgumentError, "unknown column: #{unknown.first}" unless unknown.empty?
+
+      new_rows = rows.map { |row| cols.each_with_object({}) { |col, obj| obj[col] = row[col] } }
+      self.class.new(cols, new_rows)
+    end
+
+    def where(expr = nil, &block)
+      if block_given? && expr.nil?
+        return self.class.new(headers, rows.select { |row| block.call(row) })
+      end
+      if expr.is_a?(Proc)
+        return self.class.new(headers, rows.select { |row| expr.call(row) })
+      end
+      condition = Condition.parse(expr, headers)
+      self.class.new(headers, rows.select { |row| condition.call(row) })
+    end
+
+    alias filter where
+
+    def reject(expr = nil, &block)
+      if block_given? && expr.nil?
+        return self.class.new(headers, rows.reject { |row| block.call(row) })
+      end
+      if expr.is_a?(Proc)
+        return self.class.new(headers, rows.reject { |row| expr.call(row) })
+      end
+      condition = Condition.parse(expr, headers)
+      self.class.new(headers, rows.reject { |row| condition.call(row) })
+    end
+
+    def find(expr = nil, &block)
+      if expr.nil? && !block_given?
+        return rows.first&.dup
+      end
+      if block_given? && expr.nil?
+        return rows.find { |row| block.call(row) }&.dup
+      end
+      if expr.is_a?(Proc)
+        return rows.find { |row| expr.call(row) }&.dup
+      end
+      condition = Condition.parse(expr, headers)
+      rows.find { |row| condition.call(row) }&.dup
+    end
+
+    def sort_by(col = nil, dir = :asc, &block)
+      direction = dir.to_s.downcase == "desc" ? :desc : :asc
+      key_proc =
+        if block_given?
+          block
+        elsif col.nil?
+          ->(_row) { nil }
+        else
+          c = col.to_s
+          ->(row) { row[c] }
+        end
+
+      indexed = rows.each_with_index.map { |row, index| [row, index] }
+      sorted = indexed.sort do |(left_row, left_index), (right_row, right_index)|
+        comparison = compare_sort_values(key_proc.call(left_row), key_proc.call(right_row))
+        comparison = -comparison if direction == :desc
+        comparison.zero? ? left_index <=> right_index : comparison
+      end
+      self.class.new(headers, sorted.map(&:first))
+    end
+
+    def distinct
+      seen = {}
+      kept = rows.select do |row|
+        key = headers.map { |header| row[header] }
+        if seen.key?(key)
+          false
+        else
+          seen[key] = true
+          true
+        end
+      end
+      self.class.new(headers, kept)
+    end
+
+    def limit(n)
+      return self.class.new(headers, rows) if n.nil?
+      count = n.to_i
+      return self.class.new(headers, []) if count < 0
+      self.class.new(headers, rows.first(count))
+    end
+
+    def offset(n)
+      return self.class.new(headers, rows) if n.nil?
+      count = n.to_i
+      return self.class.new(headers, rows) if count < 0
+      self.class.new(headers, rows.drop(count))
+    end
+
+    def head(n = nil)
+      return self.class.new(headers, rows) if n.nil?
+      count = n.to_i
+      return self.class.new(headers, []) if count < 0
+      self.class.new(headers, rows.first(count))
+    end
+
+    def tail(n = nil)
+      return self.class.new(headers, rows) if n.nil?
+      count = n.to_i
+      return self.class.new(headers, []) if count < 0
+      self.class.new(headers, rows.last(count))
+    end
+
+    def slice(offset, length = nil)
+      if offset.is_a?(Range)
+        return self.class.new(headers, rows[offset] || [])
+      end
+      if length.nil?
+        return self.class.new(headers, rows[offset..] || [])
+      end
+      len = length.to_i
+      return self.class.new(headers, []) if len < 0
+      self.class.new(headers, rows[offset, len] || [])
+    end
+
+    def reverse
+      self.class.new(headers, rows.reverse)
+    end
+
+    def pluck(col)
+      name = col.to_s
+      raise ArgumentError, "unknown column: #{col}" unless headers.include?(name)
+      rows.map { |row| row[name] }
+    end
+
+    def count(col = nil, &block)
+      if block_given? && col.nil?
+        return rows.count { |row| block.call(row) }
+      end
+      if col.nil?
+        return rows.size
+      end
+      name = col.to_s
+      raise ArgumentError, "unknown column: #{col}" unless headers.include?(name)
+      if block_given?
+        rows.count { |row| block.call(row[name]) }
+      else
+        rows.count { |row| !row[name].nil? }
+      end
+    end
+
+    def size
+      rows.size
+    end
+
+    def length
+      rows.size
+    end
+
+    def empty?
+      rows.empty?
+    end
+
+    def to_a
+      rows.map(&:dup)
+    end
+
+    def each(&block)
+      return enum_for(:each) unless block_given?
+      rows.each { |row| block.call(row) }
+      self
+    end
+
+    def sum(col = nil, &block)
+      values = collect_values(col, &block).reject(&:nil?)
+      return 0 if values.empty?
+      numbers = values.map { |value| to_number(value) }
+      numbers.sum(0)
+    end
+
+    def average(col = nil, &block)
+      values = collect_values(col, &block).reject(&:nil?)
+      return nil if values.empty?
+      numbers = values.map { |value| to_number(value) }
+      numbers.sum(0).to_f / numbers.size
+    end
+
+    alias avg average
+
+    def minimum(col = nil, &block)
+      values = collect_values(col, &block).reject(&:nil?)
+      return nil if values.empty?
+      values.min { |a, b| compare_sort_values(a, b) }
+    end
+
+    def maximum(col = nil, &block)
+      values = collect_values(col, &block).reject(&:nil?)
+      return nil if values.empty?
+      values.max { |a, b| compare_sort_values(a, b) }
+    end
+
+    def group_by(col = nil, &block)
+      groups = Hash.new { |hash, key| hash[key] = [] }
+      rows.each do |row|
+        key = block_given? ? block.call(row) : row[col.to_s]
+        groups[key] << row.dup
+      end
+      groups.transform_values { |group_rows| self.class.new(headers, group_rows) }
+    end
+
+    def join(other, on: nil, left_on: nil, right_on: nil, type: :inner)
+      perform_join(other, type: type, on: on, left_on: left_on, right_on: right_on)
+    end
+
+    def left_join(other, on: nil, left_on: nil, right_on: nil)
+      perform_join(other, type: :left, on: on, left_on: left_on, right_on: right_on)
+    end
+
+    def right_join(other, on: nil, left_on: nil, right_on: nil)
+      perform_join(other, type: :right, on: on, left_on: left_on, right_on: right_on)
+    end
+
+    def full_join(other, on: nil, left_on: nil, right_on: nil)
+      perform_join(other, type: :full, on: on, left_on: left_on, right_on: right_on)
+    end
+
+    def first(n = nil)
+      if n.nil?
+        rows.first&.dup
+      else
+        count = n.to_i
+        return self.class.new(headers, []) if count < 0
+        self.class.new(headers, rows.first(count))
+      end
+    end
+
+    def last(n = nil)
+      if n.nil?
+        rows.last&.dup
+      else
+        count = n.to_i
+        return self.class.new(headers, []) if count < 0
+        self.class.new(headers, rows.last(count))
+      end
+    end
+
+    alias take limit
+    alias skip offset
+    alias drop offset
+
+    private
+
+    def normalize_row(row)
+      source = row.is_a?(Hash) ? row : {}
+      headers.each_with_object({}) do |header, obj|
+        if source.key?(header)
+          obj[header] = source[header]
+        elsif source.key?(header.to_sym)
+          obj[header] = source[header.to_sym]
+        else
+          obj[header] = nil
+        end
+      end
+    end
+
+    def collect_values(col, &block)
+      if col.nil? && !block_given?
+        []
+      elsif col.nil?
+        rows.map { |row| block.call(row) }
+      else
+        name = col.to_s
+        raise ArgumentError, "unknown column: #{col}" unless headers.include?(name)
+        if block_given?
+          rows.map { |row| block.call(row[name]) }
+        else
+          rows.map { |row| row[name] }
+        end
+      end
+    end
+
+    def to_number(value)
+      return value if value.is_a?(Numeric)
+      return Integer(value.to_s.strip, 10) if Condition.integer_string?(value)
+      return Float(value) if Condition.numeric?(value)
+      value
+    end
+
+    def compare_sort_values(left, right)
+      return 0 if left.nil? && right.nil?
+      return -1 if left.nil?
+      return 1 if right.nil?
+      if Condition.numeric?(left) && Condition.numeric?(right)
+        if Condition.integer_string?(left) && Condition.integer_string?(right)
+          Integer(left.to_s.strip, 10) <=> Integer(right.to_s.strip, 10)
+        else
+          Float(left) <=> Float(right)
+        end
+      else
+        (left.to_s <=> right.to_s) || 0
+      end
+    rescue ArgumentError, TypeError
+      0
+    end
+
+    def perform_join(other, type:, on:, left_on:, right_on:)
+      join_type = type.to_s.downcase.to_sym
+      raise ArgumentError, "unknown join type: #{type}" unless %i[inner left right full].include?(join_type)
+
+      other_table = normalize_join_target(other)
+      left_key = (left_on || on)&.to_s
+      right_key = (right_on || on)&.to_s
+
+      if left_key.nil? || right_key.nil?
+        common = headers & other_table.headers
+        if common.empty?
+          raise ArgumentError, "no common column to join on"
+        end
+        left_key = common.first.to_s
+        right_key = common.first.to_s
+      end
+
+      raise ArgumentError, "unknown join key: #{left_key}" unless headers.include?(left_key)
+      raise ArgumentError, "unknown join key: #{right_key}" unless other_table.headers.include?(right_key)
+
+      added_names = []
+      right_map = {}
+      other_table.headers.each do |header|
+        next if header == right_key && header != left_key
+        next if header == left_key && header == right_key
+        output_name = (headers.include?(header) || added_names.include?(header)) ? "#{header}_right" : header
+        added_names << output_name
+        right_map[header] = output_name
+      end
+      result_headers = headers + added_names
+
+      right_by_key = Hash.new { |hash, key| hash[key] = [] }
+      other_table.rows.each { |row| right_by_key[row[right_key]] << row }
+
+      result_rows = []
+
+      case join_type
+      when :inner
+        rows.each do |left_row|
+          (right_by_key[left_row[left_key]] || []).each do |right_row|
+            result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map)
+          end
+        end
+      when :left
+        rows.each do |left_row|
+          matches = right_by_key[left_row[left_key]] || []
+          if matches.empty?
+            result_rows << merge_join_row(left_row, nil, result_headers, headers, right_map)
+          else
+            matches.each do |right_row|
+              result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map)
+            end
+          end
+        end
+      when :right
+        other_table.rows.each do |right_row|
+          matches = rows.select { |left_row| left_row[left_key] == right_row[right_key] }
+          if matches.empty?
+            result_rows << merge_join_row(nil, right_row, result_headers, headers, right_map)
+          else
+            matches.each do |left_row|
+              result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map)
+            end
+          end
+        end
+      when :full
+        rows.each do |left_row|
+          matches = right_by_key[left_row[left_key]] || []
+          if matches.empty?
+            result_rows << merge_join_row(left_row, nil, result_headers, headers, right_map)
+          else
+            matches.each do |right_row|
+              result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map)
+            end
+          end
+        end
+        other_table.rows.each do |right_row|
+          matches = rows.select { |left_row| left_row[left_key] == right_row[right_key] }
+          next unless matches.empty?
+          result_rows << merge_join_row(nil, right_row, result_headers, headers, right_map)
+        end
+      end
+
+      self.class.new(result_headers, result_rows)
+    end
+
+    def normalize_join_target(other)
+      return other if other.is_a?(self.class)
+      unless other.is_a?(Array)
+        raise ArgumentError, "join target must be a Table or Array"
+      end
+      join_headers = other.flat_map do |row|
+        row.is_a?(Hash) ? row.keys.map(&:to_s) : []
+      end.uniq
+      join_rows = other.map do |row|
+        source = row.is_a?(Hash) ? row : {}
+        join_headers.each_with_object({}) do |header, obj|
+          if source.key?(header)
+            obj[header] = source[header]
+          elsif source.key?(header.to_sym)
+            obj[header] = source[header.to_sym]
+          else
+            obj[header] = nil
+          end
+        end
+      end
+      self.class.new(join_headers, join_rows)
+    end
+
+    def merge_join_row(left_row, right_row, result_headers, left_headers, right_map)
+      out = result_headers.each_with_object({}) { |header, obj| obj[header] = nil }
+      if left_row
+        left_headers.each { |header| out[header] = left_row[header] }
+      end
+      if right_row
+        right_map.each { |original, output| out[output] = right_row[original] }
+      end
+      out
+    end
+  end
 end
