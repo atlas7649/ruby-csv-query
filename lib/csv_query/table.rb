@@ -92,6 +92,11 @@ module CsvQuery
     end
 
     def sort_by(col = nil, dir = :asc, &block)
+      if !block_given? && !col.nil? && (col.is_a?(String) || col.is_a?(Symbol))
+        name = col.to_s
+        raise ArgumentError, "unknown column: #{col}" unless headers.include?(name)
+      end
+
       direction = dir.to_s.downcase == "desc" ? :desc : :asc
       key_proc =
         if block_given?
@@ -162,11 +167,13 @@ module CsvQuery
         return self.class.new(headers, rows[offset] || [])
       end
       if length.nil?
-        return self.class.new(headers, rows[offset..] || [])
+        start = offset.nil? ? 0 : offset.to_i
+        return self.class.new(headers, rows[start..] || [])
       end
+      start = offset.nil? ? 0 : offset.to_i
       len = length.to_i
       return self.class.new(headers, []) if len < 0
-      self.class.new(headers, rows[offset, len] || [])
+      self.class.new(headers, rows[start, len] || [])
     end
 
     def reverse
@@ -272,6 +279,11 @@ module CsvQuery
     end
 
     def group_by(col = nil, &block)
+      if !block_given? && !col.nil? && (col.is_a?(String) || col.is_a?(Symbol))
+        name = col.to_s
+        raise ArgumentError, "unknown column: #{col}" unless headers.include?(name)
+      end
+
       groups = Hash.new { |hash, key| hash[key] = [] }
       rows.each do |row|
         key = block_given? ? block.call(row) : row[col.to_s]
