@@ -422,13 +422,22 @@ module CsvQuery
       raise ArgumentError, "unknown join key: #{left_key}" unless headers.include?(left_key)
       raise ArgumentError, "unknown join key: #{right_key}" unless other_table.headers.include?(right_key)
 
+      used_names = headers.dup
       added_names = []
       right_map = {}
       other_table.headers.each do |header|
         next if header == right_key && header != left_key
         next if header == left_key && header == right_key
-        output_name = (headers.include?(header) || added_names.include?(header)) ? "#{header}_right" : header
+        output_name =
+          if used_names.include?(header)
+            candidate = "#{header}_right"
+            candidate = "#{candidate}_right" while used_names.include?(candidate)
+            candidate
+          else
+            header
+          end
         added_names << output_name
+        used_names << output_name
         right_map[header] = output_name
       end
       result_headers = headers + added_names
@@ -442,17 +451,17 @@ module CsvQuery
       when :inner
         rows.each do |left_row|
           (right_by_key[left_row[left_key]] || []).each do |right_row|
-            result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map)
+            result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map, left_key, right_key)
           end
         end
       when :left
         rows.each do |left_row|
           matches = right_by_key[left_row[left_key]] || []
           if matches.empty?
-            result_rows << merge_join_row(left_row, nil, result_headers, headers, right_map)
+            result_rows << merge_join_row(left_row, nil, result_headers, headers, right_map, left_key, right_key)
           else
             matches.each do |right_row|
-              result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map)
+              result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map, left_key, right_key)
             end
           end
         end
@@ -460,10 +469,10 @@ module CsvQuery
         other_table.rows.each do |right_row|
           matches = rows.select { |left_row| left_row[left_key] == right_row[right_key] }
           if matches.empty?
-            result_rows << merge_join_row(nil, right_row, result_headers, headers, right_map)
+            result_rows << merge_join_row(nil, right_row, result_headers, headers, right_map, left_key, right_key)
           else
             matches.each do |left_row|
-              result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map)
+              result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map, left_key, right_key)
             end
           end
         end
@@ -471,17 +480,17 @@ module CsvQuery
         rows.each do |left_row|
           matches = right_by_key[left_row[left_key]] || []
           if matches.empty?
-            result_rows << merge_join_row(left_row, nil, result_headers, headers, right_map)
+            result_rows << merge_join_row(left_row, nil, result_headers, headers, right_map, left_key, right_key)
           else
             matches.each do |right_row|
-              result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map)
+              result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map, left_key, right_key)
             end
           end
         end
         other_table.rows.each do |right_row|
           matches = rows.select { |left_row| left_row[left_key] == right_row[right_key] }
           next unless matches.empty?
-          result_rows << merge_join_row(nil, right_row, result_headers, headers, right_map)
+          result_rows << merge_join_row(nil, right_row, result_headers, headers, right_map, left_key, right_key)
         end
       end
 
@@ -511,13 +520,16 @@ module CsvQuery
       self.class.new(join_headers, join_rows)
     end
 
-    def merge_join_row(left_row, right_row, result_headers, left_headers, right_map)
+    def merge_join_row(left_row, right_row, result_headers, left_headers, right_map, left_key = nil, right_key = nil)
       out = result_headers.each_with_object({}) { |header, obj| obj[header] = nil }
       if left_row
         left_headers.each { |header| out[header] = left_row[header] }
       end
       if right_row
         right_map.each { |original, output| out[output] = right_row[original] }
+        if left_row.nil? && left_key && left_key == right_key
+          out[left_key] = right_row[right_key]
+        end
       end
       out
     end
