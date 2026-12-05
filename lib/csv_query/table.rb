@@ -527,8 +527,13 @@ module CsvQuery
       end
       if right_row
         right_map.each { |original, output| out[output] = right_row[original] }
-        if left_row.nil? && left_key && left_key == right_key
-          out[left_key] = right_row[right_key]
+        if left_row.nil? && left_key
+          key = right_key || left_key
+          if right_row.key?(key.to_s)
+            out[left_key] = right_row[key.to_s]
+          elsif right_row.key?(key.to_sym)
+            out[left_key] = right_row[key.to_sym]
+          end
         end
       end
       out
