@@ -92,7 +92,7 @@ module CsvQuery
     end
 
     def sort_by(col = nil, dir = :asc, &block)
-      if !block_given? && !col.nil? && (col.is_a?(String) || col.is_a?(Symbol))
+      if !block_given? && !col.nil?
         name = col.to_s
         raise ArgumentError, "unknown column: #{col}" unless headers.include?(name)
       end
@@ -279,7 +279,7 @@ module CsvQuery
     end
 
     def group_by(col = nil, &block)
-      if !block_given? && !col.nil? && (col.is_a?(String) || col.is_a?(Symbol))
+      if !block_given? && !col.nil?
         name = col.to_s
         raise ArgumentError, "unknown column: #{col}" unless headers.include?(name)
       end
@@ -350,6 +350,12 @@ module CsvQuery
     end
 
     def normalize_row(row)
+      if row.is_a?(Array)
+        return headers.each_with_index.each_with_object({}) do |(header, index), obj|
+          obj[header] = index < row.length ? row[index] : nil
+        end
+      end
+
       source = row.is_a?(Hash) ? row : {}
       headers.each_with_object({}) do |header, obj|
         if source.key?(header)
@@ -405,6 +411,14 @@ module CsvQuery
     def perform_join(other, type:, on:, left_on:, right_on:)
       join_type = type.to_s.downcase.to_sym
       raise ArgumentError, "unknown join type: #{type}" unless %i[inner left right full].include?(join_type)
+
+      if other.is_a?(Hash)
+        other = [other]
+      end
+      if other.nil?
+        key = (right_on || on)&.to_s
+        other = self.class.new(key ? [key] : headers.dup, [])
+      end
 
       other_table = normalize_join_target(other)
       left_key = (left_on || on)&.to_s
@@ -499,6 +513,9 @@ module CsvQuery
 
     def normalize_join_target(other)
       return other if other.is_a?(self.class)
+      if other.is_a?(Hash)
+        other = [other]
+      end
       unless other.is_a?(Array)
         raise ArgumentError, "join target must be a Table or Array"
       end
