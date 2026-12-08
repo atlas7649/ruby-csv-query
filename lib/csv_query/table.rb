@@ -228,13 +228,8 @@ module CsvQuery
       end
     end
 
-    def size
-      rows.size
-    end
-
-    def length
-      rows.size
-    end
+    alias size count
+    alias length count
 
     def empty?
       rows.empty?

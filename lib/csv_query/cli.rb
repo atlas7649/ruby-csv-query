@@ -73,8 +73,15 @@ module CsvQuery
       options[:where].each { |w| table = table.where(w) }
       options[:reject].each { |r| table = table.reject(r) }
       if options[:sort]
-        col, dir = options[:sort].split(":", 2)
-        table = table.sort_by(col, dir == "desc" ? :desc : :asc)
+        sort_spec = options[:sort]
+        if sort_spec =~ /\A(.+):((?:asc|desc)?)\z/i
+          col = $1.strip
+          dir = $2
+        else
+          col = sort_spec.strip
+          dir = nil
+        end
+        table = table.sort_by(col, dir.to_s.downcase == "desc" ? :desc : :asc)
       end
       table = table.distinct if options[:distinct]
       table = table.offset(options[:offset]) unless options[:offset].nil?
