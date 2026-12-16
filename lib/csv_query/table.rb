@@ -92,6 +92,11 @@ module CsvQuery
     end
 
     def sort_by(col = nil, dir = :asc, &block)
+      if block_given? && !col.nil? && %w[asc desc].include?(col.to_s.downcase) && (col.is_a?(Symbol) || !headers.include?(col.to_s))
+        dir = col
+        col = nil
+      end
+
       if !block_given? && !col.nil?
         name = col.to_s
         raise ArgumentError, "unknown column: #{col}" unless headers.include?(name)
@@ -415,9 +420,19 @@ module CsvQuery
         other = self.class.new(key ? [key] : headers.dup, [])
       end
 
-      other_table = normalize_join_target(other)
       left_key = (left_on || on)&.to_s
       right_key = (right_on || on)&.to_s
+
+      if other.is_a?(Array) && other.empty?
+        key = (right_on || on)&.to_s
+        other = key ? self.class.new([key], []) : other
+      end
+      if other.is_a?(self.class) && other.headers.empty?
+        key = (right_on || on)&.to_s
+        other = key ? self.class.new([key], []) : other
+      end
+
+      other_table = normalize_join_target(other)
 
       if left_key.nil? || right_key.nil?
         common = headers & other_table.headers

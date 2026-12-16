@@ -71,4 +71,18 @@ class TestJoin < Minitest::Test
     right = CsvQuery::Table.from_csv("id,city\n1,NYC\n")
     assert_raises(ArgumentError) { left.join(right, on: "missing") }
   end
+
+  def test_join_empty_array_target_inner
+    left = CsvQuery::Table.from_csv("id,name\n1,Alice\n2,Bob\n")
+    result = left.join([], on: "id")
+    assert_equal %w[id name], result.headers
+    assert_equal 0, result.rows.size
+  end
+
+  def test_left_join_empty_array_target_keeps_left_rows
+    left = CsvQuery::Table.from_csv("id,name\n1,Alice\n2,Bob\n")
+    result = left.left_join([], on: "id")
+    assert_equal 2, result.rows.size
+    assert_equal %w[Alice Bob], result.rows.map { |r| r["name"] }
+  end
 end

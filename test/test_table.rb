@@ -280,4 +280,10 @@ class TestTable < Minitest::Test
     assert_equal [], t.headers
     assert_equal [], t.rows
   end
+
+  def test_sort_by_direction_shorthand_with_block
+    t = CsvQuery::Table.from_csv(CSV_TEXT)
+    result = t.sort_by(:desc) { |row| row["age"].to_i }
+    assert_equal %w[Alice Charlie Bob], result.rows.map { |r| r["name"] }
+  end
 end
