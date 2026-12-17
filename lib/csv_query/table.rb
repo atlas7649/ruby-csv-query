@@ -416,7 +416,7 @@ module CsvQuery
         other = [other]
       end
       if other.nil?
-        key = (right_on || on)&.to_s
+        key = (right_on || on || left_on)&.to_s
         other = self.class.new(key ? [key] : headers.dup, [])
       end
 
@@ -424,11 +424,11 @@ module CsvQuery
       right_key = (right_on || on)&.to_s
 
       if other.is_a?(Array) && other.empty?
-        key = (right_on || on)&.to_s
+        key = (right_on || on || left_on)&.to_s
         other = key ? self.class.new([key], []) : other
       end
       if other.is_a?(self.class) && other.headers.empty?
-        key = (right_on || on)&.to_s
+        key = (right_on || on || left_on)&.to_s
         other = key ? self.class.new([key], []) : other
       end
 
