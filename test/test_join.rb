@@ -85,4 +85,19 @@ class TestJoin < Minitest::Test
     assert_equal 2, result.rows.size
     assert_equal %w[Alice Bob], result.rows.map { |r| r["name"] }
   end
+
+  def test_join_preserves_left_on_when_another_common_column_comes_first
+    left = CsvQuery::Table.from_csv("common,user_id,name\nA,1,Alice\n")
+    right = CsvQuery::Table.from_csv("common,user_id,city\nB,1,NYC\n")
+    result = left.left_join(right, left_on: "user_id")
+    assert_equal "NYC", result.rows.first["city"]
+  end
+
+  def test_join_preserves_right_on_when_another_common_column_comes_first
+    left = CsvQuery::Table.from_csv("common,user_id,name\nA,1,Alice\n")
+    right = CsvQuery::Table.from_csv("common,user_id,city\nB,1,NYC\n")
+    result = left.right_join(right, right_on: "user_id")
+    assert_equal "Alice", result.rows.first["name"]
+    assert_equal "NYC", result.rows.first["city"]
+  end
 end
