@@ -439,8 +439,20 @@ module CsvQuery
         if common.empty?
           raise ArgumentError, "no common column to join on"
         end
-        left_key = common.first.to_s
-        right_key = common.first.to_s
+        if left_key.nil?
+          if right_key && headers.include?(right_key)
+            left_key = right_key
+          else
+            left_key = common.first.to_s
+          end
+        end
+        if right_key.nil?
+          if left_key && other_table.headers.include?(left_key)
+            right_key = left_key
+          else
+            right_key = common.first.to_s
+          end
+        end
       end
 
       raise ArgumentError, "unknown join key: #{left_key}" unless headers.include?(left_key)
