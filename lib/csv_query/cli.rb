@@ -74,7 +74,10 @@ module CsvQuery
       options[:reject].each { |r| table = table.reject(r) }
       if options[:sort]
         sort_spec = options[:sort].to_s.strip
-        if sort_spec =~ /\A(.+):((?:asc|desc)?)\z/i
+        if table.headers.include?(sort_spec)
+          col = sort_spec
+          dir = nil
+        elsif sort_spec =~ /\A(.+):((?:asc|desc)?)\z/i
           col = $1.strip
           dir = $2.strip
         else

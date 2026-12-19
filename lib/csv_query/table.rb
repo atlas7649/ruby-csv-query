@@ -12,7 +12,7 @@ module CsvQuery
     end
 
     def self.from_csv(text)
-      text = text.to_s
+      text = text.to_s.sub(/\A\uFEFF/, "")
       return new([], []) if text.strip.empty?
       parsed = CSV.parse(text, headers: true)
       headers = (parsed.headers || []).map(&:to_s)
@@ -265,6 +265,8 @@ module CsvQuery
     end
 
     alias avg average
+    alias min minimum
+    alias max maximum
 
     def minimum(col = nil, &block)
       values = collect_values(col, &block).reject(&:nil?)
@@ -408,6 +410,10 @@ module CsvQuery
       0
     end
 
+    def join_key_value(value)
+      value.nil? ? nil : value.to_s
+    end
+
     def perform_join(other, type:, on:, left_on:, right_on:)
       join_type = type.to_s.downcase.to_sym
       raise ArgumentError, "unknown join type: #{type}" unless %i[inner left right full].include?(join_type)
@@ -417,7 +423,7 @@ module CsvQuery
       end
       if other.nil?
         key = (right_on || on || left_on)&.to_s
-        other = self.class.new(key ? [key] : headers.dup, [])
+        other = key ? self.class.new([key], []) : other
       end
 
       left_key = (left_on || on)&.to_s
@@ -479,20 +485,20 @@ module CsvQuery
       result_headers = headers + added_names
 
       right_by_key = Hash.new { |hash, key| hash[key] = [] }
-      other_table.rows.each { |row| right_by_key[row[right_key]] << row }
+      other_table.rows.each { |row| right_by_key[join_key_value(row[right_key])] << row }
 
       result_rows = []
 
       case join_type
       when :inner
         rows.each do |left_row|
-          (right_by_key[left_row[left_key]] || []).each do |right_row|
+          (right_by_key[join_key_value(left_row[left_key])] || []).each do |right_row|
             result_rows << merge_join_row(left_row, right_row, result_headers, headers, right_map, left_key, right_key)
           end
         end
       when :left
         rows.each do |left_row|
-          matches = right_by_key[left_row[left_key]] || []
+          matches = right_by_key[join_key_value(left_row[left_key])] || []
           if matches.empty?
             result_rows << merge_join_row(left_row, nil, result_headers, headers, right_map, left_key, right_key)
           else
@@ -503,7 +509,7 @@ module CsvQuery
         end
       when :right
         other_table.rows.each do |right_row|
-          matches = rows.select { |left_row| left_row[left_key] == right_row[right_key] }
+          matches = rows.select { |left_row| join_key_value(left_row[left_key]) == join_key_value(right_row[right_key]) }
           if matches.empty?
             result_rows << merge_join_row(nil, right_row, result_headers, headers, right_map, left_key, right_key)
           else
@@ -514,7 +520,7 @@ module CsvQuery
         end
       when :full
         rows.each do |left_row|
-          matches = right_by_key[left_row[left_key]] || []
+          matches = right_by_key[join_key_value(left_row[left_key])] || []
           if matches.empty?
             result_rows << merge_join_row(left_row, nil, result_headers, headers, right_map, left_key, right_key)
           else
@@ -524,7 +530,7 @@ module CsvQuery
           end
         end
         other_table.rows.each do |right_row|
-          matches = rows.select { |left_row| left_row[left_key] == right_row[right_key] }
+          matches = rows.select { |left_row| join_key_value(left_row[left_key]) == join_key_value(right_row[right_key]) }
           next unless matches.empty?
           result_rows << merge_join_row(nil, right_row, result_headers, headers, right_map, left_key, right_key)
         end
