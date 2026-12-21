@@ -1,16 +1,17 @@
 module CsvQuery
   module Formatters
-    def self.format(table, format)
+    def self.format(table, format, **options)
       case format.to_s.downcase
-      when "csv" then csv(table)
+      when "csv" then csv(table, **options)
       when "json" then json(table)
       else table_format(table)
       end
     end
 
-    def self.csv(table)
+    def self.csv(table, **options)
+      col_sep = options[:col_sep] || ","
       return "" if table.headers.empty?
-      CSV.generate do |csv|
+      CSV.generate(col_sep: col_sep) do |csv|
         csv << table.headers
         table.rows.each { |r| csv << table.headers.map { |h| r[h] } }
       end

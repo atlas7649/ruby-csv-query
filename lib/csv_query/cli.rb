@@ -7,7 +7,8 @@ module CsvQuery
         format: "table", select: nil, where: [], reject: [], sort: nil,
         distinct: false, count: false, limit: nil, offset: nil,
         head: nil, tail: nil, reverse: false,
-        sum: nil, avg: nil, min: nil, max: nil
+        sum: nil, avg: nil, min: nil, max: nil,
+        delimiter: nil
       }
       parser = OptionParser.new do |o|
         o.banner = "Usage: csvq [options] [FILE]"
@@ -41,6 +42,9 @@ module CsvQuery
         o.on("-f", "--format FMT", "table|csv|json") do |v|
           options[:format] = v
         end
+        o.on("--delimiter SEP", "Field delimiter for input/output (default comma)") do |v|
+          options[:delimiter] = v.gsub(/\\t/, "\t").gsub(/\\n/, "\n")
+        end
         o.on("--sum COL", "Print sum of a numeric column") do |v|
           options[:sum] = v
         end
@@ -68,7 +72,9 @@ module CsvQuery
       parser.parse!(argv)
 
       file = argv[0] || "-"
-      table = Table.from_file(file)
+      read_options = {}
+      read_options[:col_sep] = options[:delimiter] unless options[:delimiter].nil?
+      table = Table.from_file(file, **read_options)
       table = table.select(options[:select]) if options[:select]
       options[:where].each { |w| table = table.where(w) }
       options[:reject].each { |r| table = table.reject(r) }
@@ -77,7 +83,7 @@ module CsvQuery
         if table.headers.include?(sort_spec)
           col = sort_spec
           dir = nil
-        elsif sort_spec =~ /\A(.+):((?:asc|desc)?)\z/i
+        elsif sort_spec =~ /\A(.+):\s*((?:asc|desc)?)\s*\z/i
           col = $1.strip
           dir = $2.strip
         else
@@ -104,7 +110,9 @@ module CsvQuery
       elsif options[:count]
         puts table.count
       else
-        output = Formatters.format(table, options[:format])
+        format_options = {}
+        format_options[:col_sep] = options[:delimiter] unless options[:delimiter].nil?
+        output = Formatters.format(table, options[:format], **format_options)
         print output
         puts unless output.end_with?("\n")
       end

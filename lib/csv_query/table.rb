@@ -11,10 +11,22 @@ module CsvQuery
       @rows = (rows || []).map { |row| normalize_row(row) }
     end
 
-    def self.from_csv(text)
+    def self.from_csv(text, **options)
       text = text.to_s.sub(/\A\uFEFF/, "")
       return new([], []) if text.strip.empty?
-      parsed = CSV.parse(text, headers: true)
+      parse_options = { headers: true }.merge(options)
+      parse_options.delete_if { |_, value| value.nil? }
+      parsed = CSV.parse(text, **parse_options)
+      unless parsed.is_a?(CSV::Table)
+        return new([], []) if parsed.nil? || parsed.empty?
+        headers = parsed.first.map { |value| value.to_s }
+        rows = parsed.drop(1).map do |record|
+          headers.each_with_index.each_with_object({}) do |(header, index), obj|
+            obj[header] = record[index]
+          end
+        end
+        return new(headers, rows)
+      end
       headers = (parsed.headers || []).map(&:to_s)
       rows = parsed.map do |record|
         headers.each_with_object({}) { |header, obj| obj[header] = record[header] }
@@ -22,11 +34,13 @@ module CsvQuery
       new(headers, rows)
     end
 
-    def self.from_file(path)
+    def self.from_file(path, **options)
       if path.nil? || path == "-"
-        from_csv($stdin.read)
+        from_csv($stdin.read, **options)
+      elsif path.respond_to?(:read)
+        from_csv(path.read, **options)
       else
-        from_csv(File.read(path))
+        from_csv(File.read(path), **options)
       end
     end
 
@@ -423,7 +437,7 @@ module CsvQuery
       end
       if other.nil?
         key = (right_on || on || left_on)&.to_s
-        other = key ? self.class.new([key], []) : other
+        other = key ? self.class.new([key], []) : self.class.new([], [])
       end
 
       left_key = (left_on || on)&.to_s
@@ -541,6 +555,7 @@ module CsvQuery
 
     def normalize_join_target(other)
       return other if other.is_a?(self.class)
+      return self.class.new([], []) if other.nil?
       if other.is_a?(Hash)
         other = [other]
       end
