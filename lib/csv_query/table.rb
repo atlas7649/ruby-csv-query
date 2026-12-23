@@ -28,7 +28,14 @@ module CsvQuery
     end
 
     def self.from_file(source, **options)
-      content = source.respond_to?(:read) ? source.read : File.read(source.to_s)
+      content =
+        if source == "-" || source.to_s == "-"
+          STDIN.read
+        elsif source.respond_to?(:read)
+          source.read
+        else
+          File.read(source.to_s)
+        end
       from_csv(content, **options)
     end
 
@@ -222,12 +229,16 @@ module CsvQuery
 
     def first(count = nil)
       return @rows.first if count.nil?
-      self.class.new(@headers, @rows.first(count.to_i))
+      n = count.to_i
+      return self.class.new(@headers, []) if n < 0
+      self.class.new(@headers, @rows.first(n))
     end
 
     def last(count = nil)
       return @rows.last if count.nil?
-      self.class.new(@headers, @rows.last(count.to_i))
+      n = count.to_i
+      return self.class.new(@headers, []) if n < 0
+      self.class.new(@headers, @rows.last(n))
     end
 
     def reverse
