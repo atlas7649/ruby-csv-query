@@ -548,6 +548,8 @@ module CsvQuery
       value.to_s.downcase == "desc" ? :desc : :asc
     end
 
+    public
+
     def take(count)
       limit(count)
     end
