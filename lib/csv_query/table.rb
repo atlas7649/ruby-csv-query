@@ -59,6 +59,17 @@ module CsvQuery
       @rows.map(&:dup)
     end
 
+    def ==(other)
+      return false unless other.is_a?(Table)
+      headers == other.headers && rows == other.rows
+    end
+
+    alias eql? ==
+
+    def hash
+      [self.class, headers, rows].hash
+    end
+
     def select(*args, &block)
       if block_given? && args.empty?
         return self.class.new(@headers, @rows.select { |row| yield(row) })
