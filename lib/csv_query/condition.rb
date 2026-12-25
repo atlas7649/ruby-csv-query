@@ -107,7 +107,7 @@ module CsvQuery
 
     def self.unquote(s)
       s = s.strip
-      if (s.start_with?("\"") && s.end_with?("\"")) || (s.start_with?("'") && s.end_with?("'"))
+      if s.length >= 2 && ((s.start_with?("\"") && s.end_with?("\"")) || (s.start_with?("'") && s.end_with?("'")))
         s[1..-2]
       else
         s

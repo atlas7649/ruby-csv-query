@@ -185,7 +185,7 @@ module CsvQuery
       reverse = direction == :desc
       indexed = @rows.each_with_index.map { |row, index| [row, index] }
       sorted = indexed.sort do |(left_row, left_index), (right_row, right_index)|
-        comparison = compare_values(value_proc.call(left_row), value_proc.call(right_row))
+        comparison = compare_values(value_proc.call(left_row), value_proc.call(right_row)) || 0
         comparison = -comparison if reverse
         comparison.zero? ? (left_index <=> right_index) : comparison
       end.map(&:first)
@@ -551,7 +551,7 @@ module CsvQuery
       if left_number && right_number
         left_number <=> right_number
       else
-        left.to_s <=> right.to_s
+        (left.to_s <=> right.to_s) || 0
       end
     end
 
