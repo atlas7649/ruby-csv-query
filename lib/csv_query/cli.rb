@@ -75,7 +75,6 @@ module CsvQuery
       read_options = {}
       read_options[:col_sep] = options[:delimiter] unless options[:delimiter].nil?
       table = Table.from_file(file, **read_options)
-      table = table.select(options[:select]) if options[:select]
       options[:where].each { |w| table = table.where(w) }
       options[:reject].each { |r| table = table.reject(r) }
       if options[:sort]
@@ -92,6 +91,7 @@ module CsvQuery
         end
         table = table.sort_by(col, dir.to_s.downcase == "desc" ? :desc : :asc)
       end
+      table = table.select(options[:select]) if options[:select]
       table = table.distinct if options[:distinct]
       table = table.offset(options[:offset]) unless options[:offset].nil?
       table = table.limit(options[:limit]) unless options[:limit].nil?

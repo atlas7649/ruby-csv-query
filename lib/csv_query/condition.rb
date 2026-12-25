@@ -89,7 +89,8 @@ module CsvQuery
 
     def self.numeric?(v)
       return false if v.nil?
-      Float(v).finite?
+      return true if integer_string?(v)
+      Float(v.to_s.strip).finite?
     rescue ArgumentError, TypeError
       false
     end
