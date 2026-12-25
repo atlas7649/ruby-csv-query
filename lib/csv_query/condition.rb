@@ -43,6 +43,7 @@ module CsvQuery
     end
 
     def self.compare(actual, op, expected)
+      op = op.to_s.downcase
       case op
       when "=", "==" then eq?(actual, expected)
       when "!=", "<>" then !eq?(actual, expected)
@@ -106,7 +107,8 @@ module CsvQuery
     end
 
     def self.unquote(s)
-      s = s.strip
+      return "" if s.nil?
+      s = s.to_s.strip
       if s.length >= 2 && ((s.start_with?("\"") && s.end_with?("\"")) || (s.start_with?("'") && s.end_with?("'")))
         s[1..-2]
       else

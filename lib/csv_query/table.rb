@@ -159,6 +159,9 @@ module CsvQuery
       if block_given?
         if first.is_a?(Symbol) && %i[asc desc].include?(first)
           direction = first
+          if second.is_a?(String) || second.is_a?(Symbol) || second.is_a?(Integer)
+            column = second
+          end
         elsif first.is_a?(String) || first.is_a?(Symbol) || first.is_a?(Integer)
           column = first
           direction = normalize_direction(second) if second
@@ -166,6 +169,9 @@ module CsvQuery
       else
         if first.is_a?(Symbol) && %i[asc desc].include?(first)
           direction = first
+          if second.is_a?(String) || second.is_a?(Symbol) || second.is_a?(Integer)
+            column = second
+          end
         elsif first.is_a?(String) || first.is_a?(Symbol) || first.is_a?(Integer)
           column = first
           direction = normalize_direction(second) if second
@@ -498,9 +504,19 @@ module CsvQuery
       case other
       when Table
         other
+      when Hash
+        Table.new(other.keys.map(&:to_s), [other])
       when Array
         headers = other.flat_map do |row|
-          row.is_a?(Hash) ? row.keys.map(&:to_s) : []
+          if row.is_a?(Hash)
+            row.keys.map(&:to_s)
+          elsif row.respond_to?(:keys)
+            row.keys.map(&:to_s)
+          elsif row.respond_to?(:to_h)
+            row.to_h.keys.map(&:to_s)
+          else
+            []
+          end
         end.uniq
         Table.new(headers, other)
       when nil
