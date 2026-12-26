@@ -69,6 +69,8 @@ module CsvQuery
     end
 
     def self.numeric_compare(a, b, op)
+      return false if a.nil? || b.nil?
+
       if numeric?(a) && numeric?(b)
         cmp = if integer_string?(a) && integer_string?(b)
                 Integer(a.to_s.strip, 10) <=> Integer(b.to_s.strip, 10)

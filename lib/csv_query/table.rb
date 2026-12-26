@@ -179,6 +179,10 @@ module CsvQuery
         key_proc = nil
       end
 
+      if !block_given? && column && !@headers.include?(column.to_s)
+        raise ArgumentError, "unknown column: #{column}"
+      end
+
       value_proc =
         if key_proc
           key_proc
