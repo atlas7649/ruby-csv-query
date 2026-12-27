@@ -394,7 +394,7 @@ module CsvQuery
       @rows.each do |left_row|
         matches = []
         right_rows.each_with_index do |right_row, index|
-          matches << [right_row, index] if right_row[right_key] == left_row[left_key]
+          matches << [right_row, index] if !left_row[left_key].nil? && !right_row[right_key].nil? && right_row[right_key] == left_row[left_key]
         end
 
         if matches.empty?
