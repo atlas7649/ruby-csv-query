@@ -17,6 +17,7 @@ module CsvQuery
       csv_options[:quote_char] = options[:quote_char] || options["quote_char"] if options.key?(:quote_char) || options.key?("quote_char")
 
       source = text.nil? ? "" : text.to_s
+      source = source.sub(/\A\uFEFF/, "")
       parsed = CSV.parse(source, headers: true, **csv_options)
       headers = Array(parsed.headers).map(&:to_s)
       rows = parsed.map do |record|
