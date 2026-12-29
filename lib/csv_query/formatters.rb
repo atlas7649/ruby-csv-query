@@ -3,7 +3,8 @@ module CsvQuery
     def self.format(table, format, **options)
       case format.to_s.downcase
       when "csv" then csv(table, **options)
-      when "json" then json(table)
+      when "json" then json(table, **options)
+      when "jsonl", "ndjson", "jsonlines" then jsonl(table, **options)
       else table_format(table)
       end
     end
@@ -17,8 +18,17 @@ module CsvQuery
       end
     end
 
-    def self.json(table)
-      table.rows.map { |r| table.headers.each_with_object({}) { |h, o| o[h] = r[h] } }.to_json
+    def self.json(table, **options)
+      rows = table.rows.map { |r| table.headers.each_with_object({}) { |h, o| o[h] = r[h] } }
+      if options[:pretty] || options["pretty"]
+        JSON.pretty_generate(rows)
+      else
+        rows.to_json
+      end
+    end
+
+    def self.jsonl(table, **options)
+      table.rows.map { |r| table.headers.each_with_object({}) { |h, o| o[h] = r[h] } }.map(&:to_json).join("\n")
     end
 
     def self.table_format(table)

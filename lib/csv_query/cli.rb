@@ -8,7 +8,7 @@ module CsvQuery
         distinct: false, count: false, limit: nil, offset: nil,
         head: nil, tail: nil, reverse: false,
         sum: nil, avg: nil, min: nil, max: nil,
-        delimiter: nil
+        delimiter: nil, pretty: false
       }
       parser = OptionParser.new do |o|
         o.banner = "Usage: csvq [options] [FILE]"
@@ -39,12 +39,13 @@ module CsvQuery
         o.on("-d", "--distinct", "Drop duplicate rows") { options[:distinct] = true }
         o.on("-c", "--count", "Print number of rows") { options[:count] = true }
         o.on("--reverse", "Reverse row order") { options[:reverse] = true }
-        o.on("-f", "--format FMT", "table|csv|json") do |v|
+        o.on("-f", "--format FMT", "table|csv|json|jsonl") do |v|
           options[:format] = v
         end
         o.on("--delimiter SEP", "Field delimiter for input/output (default comma)") do |v|
           options[:delimiter] = v.gsub(/\\t/, "\t").gsub(/\\n/, "\n")
         end
+        o.on("--pretty", "Pretty-print JSON output") { options[:pretty] = true }
         o.on("--sum COL", "Print sum of a numeric column") do |v|
           options[:sum] = v
         end
@@ -112,6 +113,7 @@ module CsvQuery
       else
         format_options = {}
         format_options[:col_sep] = options[:delimiter] unless options[:delimiter].nil?
+        format_options[:pretty] = true if options[:pretty]
         output = Formatters.format(table, options[:format], **format_options)
         print output
         puts unless output.end_with?("\n")

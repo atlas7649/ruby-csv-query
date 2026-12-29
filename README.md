@@ -58,6 +58,8 @@ csvq data.csv --max age
 # Output formats
 csvq data.csv --format csv
 csvq data.csv --format json
+csvq data.csv --format jsonl
+csvq data.csv --format json --pretty
 
 # Read from stdin
 cat data.csv | csvq - --select name
