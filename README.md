@@ -30,6 +30,10 @@ csvq data.csv --select name,age
 # Filter rows (repeatable, combined with AND)
 csvq data.csv --where "age >= 30" --where "city contains york"
 
+# Filter by a set of values
+csvq data.csv --where "city in (NYC, LA)"
+csvq data.csv --where "city not in NYC,LA"
+
 # Exclude rows (repeatable)
 csvq data.csv --reject "city = LA"
 
@@ -71,6 +75,10 @@ cat data.csv | csvq - --select name
 `>=`, `<=`, `contains`, `starts_with`, `ends_with`, `=~`. Values may be
 quoted with single or double quotes. Comparisons are numeric when both sides
 parse as numbers. An empty unquoted value is allowed, for example `name =`.
+
+For membership tests use `in` or `not in` with a comma-separated list of
+values, optionally wrapped in parentheses: `city in NYC,LA` or
+`city in ("New York", LA)`.
 
 ## Library usage
 

@@ -55,4 +55,32 @@ class TestCondition < Minitest::Test
       CsvQuery::Condition.parse("nope = 1", %w[age])
     end
   end
+
+  def test_in_list
+    pred = CsvQuery::Condition.parse("city in NYC,LA", %w[city])
+    assert pred.call("city" => "NYC")
+    assert pred.call("city" => "LA")
+    refute pred.call("city" => "SF")
+  end
+
+  def test_in_list_parenthesized
+    pred = CsvQuery::Condition.parse('city in ("New York", LA)', %w[city])
+    assert pred.call("city" => "New York")
+    assert pred.call("city" => "LA")
+    refute pred.call("city" => "SF")
+  end
+
+  def test_in_list_numeric
+    pred = CsvQuery::Condition.parse("age in 25,30", %w[age])
+    assert pred.call("age" => "25")
+    assert pred.call("age" => "30")
+    refute pred.call("age" => "20")
+  end
+
+  def test_not_in_list
+    pred = CsvQuery::Condition.parse("city not in NYC,LA", %w[city])
+    assert pred.call("city" => "SF")
+    refute pred.call("city" => "NYC")
+    refute pred.call("city" => "LA")
+  end
 end

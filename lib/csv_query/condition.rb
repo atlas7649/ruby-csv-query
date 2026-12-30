@@ -1,6 +1,6 @@
 module CsvQuery
   class Condition
-    OPS = [">=", "<=", "!=", "<>", "==", "=", ">", "<", "contains", "starts_with", "ends_with", "=~", "~"].freeze
+    OPS = [">=", "<=", "!=", "<>", "==", "=", ">", "<", "contains", "starts_with", "ends_with", "=~", "~", "not in", "in"].freeze
 
     def self.parse(expr, headers)
       expr = expr.to_s.strip
@@ -52,8 +52,22 @@ module CsvQuery
       when "starts_with" then actual.to_s.downcase.start_with?(expected.to_s.downcase)
       when "ends_with" then actual.to_s.downcase.end_with?(expected.to_s.downcase)
       when "=~", "~" then regex_match?(actual, expected)
+      when "in" then in_list?(actual, expected)
+      when "not in" then !in_list?(actual, expected)
       else false
       end
+    end
+
+    def self.in_list?(actual, expected)
+      values = parse_list(expected)
+      values.any? { |v| eq?(actual, v) }
+    end
+
+    def self.parse_list(value)
+      s = value.to_s.strip
+      s = s[1..-2].strip if s.length >= 2 && s.start_with?("(") && s.end_with?(")")
+      return [""] if s.empty?
+      s.split(",").map { |part| unquote(part.strip) }
     end
 
     def self.eq?(a, b)
