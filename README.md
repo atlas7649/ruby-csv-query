@@ -78,7 +78,8 @@ parse as numbers. An empty unquoted value is allowed, for example `name =`.
 
 For membership tests use `in` or `not in` with a comma-separated list of
 values, optionally wrapped in parentheses: `city in NYC,LA` or
-`city in ("New York", LA)`.
+`city in ("New York", LA)`. Quoted list items may themselves contain commas,
+such as `city in ("New York, NY", LA)`.
 
 ## Library usage
 
