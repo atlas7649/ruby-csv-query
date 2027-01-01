@@ -5,6 +5,7 @@ module CsvQuery
       when "csv" then csv(table, **options)
       when "json" then json(table, **options)
       when "jsonl", "ndjson", "jsonlines" then jsonl(table, **options)
+      when "markdown", "md" then markdown(table, **options)
       else table_format(table)
       end
     end
@@ -29,6 +30,16 @@ module CsvQuery
 
     def self.jsonl(table, **options)
       table.rows.map { |r| table.headers.each_with_object({}) { |h, o| o[h] = r[h] } }.map(&:to_json).join("\n")
+    end
+
+    def self.markdown(table, **options)
+      return "" if table.headers.empty?
+      header = "| " + table.headers.map { |h| h.to_s.gsub("|", "\\|") }.join(" | ") + " |"
+      separator = "| " + table.headers.map { |_| "---" }.join(" | ") + " |"
+      body = table.rows.map do |r|
+        "| " + table.headers.map { |h| r[h].to_s.gsub("|", "\\|") }.join(" | ") + " |"
+      end
+      ([header, separator] + body).join("\n")
     end
 
     def self.table_format(table)
