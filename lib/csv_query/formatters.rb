@@ -34,10 +34,10 @@ module CsvQuery
 
     def self.markdown(table, **options)
       return "" if table.headers.empty?
-      header = "| " + table.headers.map { |h| h.to_s.gsub("|", "\\|") }.join(" | ") + " |"
+      header = "| " + table.headers.map { |h| markdown_cell(h) }.join(" | ") + " |"
       separator = "| " + table.headers.map { |_| "---" }.join(" | ") + " |"
       body = table.rows.map do |r|
-        "| " + table.headers.map { |h| r[h].to_s.gsub("|", "\\|") }.join(" | ") + " |"
+        "| " + table.headers.map { |h| markdown_cell(r[h]) }.join(" | ") + " |"
       end
       ([header, separator] + body).join("\n")
     end
@@ -45,15 +45,23 @@ module CsvQuery
     def self.table_format(table)
       return "" if table.headers.empty?
       widths = table.headers.map.with_index do |h, i|
-        vals = table.rows.map { |r| r[h].to_s.length }
-        [h.to_s.length, *vals].max
+        vals = table.rows.map { |r| cell_text(r[h]).length }
+        [cell_text(h).length, *vals].max
       end
-      header_line = table.headers.map.with_index { |h, i| h.to_s.ljust(widths[i]) }.join("  ")
+      header_line = table.headers.map.with_index { |h, i| cell_text(h).ljust(widths[i]) }.join("  ")
       separator = widths.map { |w| "-" * w }.join("  ")
       body = table.rows.map do |r|
-        table.headers.map.with_index { |h, i| r[h].to_s.ljust(widths[i]) }.join("  ")
+        table.headers.map.with_index { |h, i| cell_text(r[h]).ljust(widths[i]) }.join("  ")
       end
       ([header_line, separator] + body).join("\n")
+    end
+
+    def self.cell_text(value)
+      value.to_s.gsub(/\r?\n/, " ")
+    end
+
+    def self.markdown_cell(value)
+      cell_text(value).gsub("|", "\\|")
     end
   end
 end

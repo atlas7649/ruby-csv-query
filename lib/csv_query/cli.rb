@@ -39,7 +39,7 @@ module CsvQuery
         o.on("-d", "--distinct", "Drop duplicate rows") { options[:distinct] = true }
         o.on("-c", "--count", "Print number of rows") { options[:count] = true }
         o.on("--reverse", "Reverse row order") { options[:reverse] = true }
-        o.on("-f", "--format FMT", "table|csv|json|jsonl") do |v|
+        o.on("-f", "--format FMT", "table|csv|json|jsonl|markdown|md") do |v|
           options[:format] = v
         end
         o.on("--delimiter SEP", "Field delimiter for input/output (default comma)") do |v|
